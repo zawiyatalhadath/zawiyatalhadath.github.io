@@ -10,6 +10,18 @@
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
         body { background: #f4f5f7; color: #111827; line-height: 1.6; overflow-x: hidden; }
+        .urgent-ticker { display: none; background: #dc2626; color: #ffffff; font-size: 0.84rem; font-weight: 800; overflow: hidden; border-bottom: 1px solid #b91c1c; }
+        .urgent-ticker.active { display: block; }
+        .urgent-ticker-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; }
+        .urgent-label { background: #991b1b; color: #fff; padding: 7px 14px; font-weight: 900; white-space: nowrap; display: flex; align-items: center; gap: 6px; z-index: 2; }
+        .urgent-dot { width: 8px; height: 8px; background: #fbbf24; border-radius: 50%; display: inline-block; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+        .urgent-marquee-wrap { flex: 1; overflow: hidden; white-space: nowrap; padding: 7px 0; }
+        .urgent-marquee { display: inline-block; padding-right: 100%; animation: ticker-scroll 25s linear infinite; }
+        .urgent-marquee:hover { animation-play-state: paused; }
+        .urgent-item { color: #fff; text-decoration: none; cursor: pointer; margin-left: 36px; }
+        .urgent-item:hover { text-decoration: underline; }
+        @keyframes ticker-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(100%); } }
         .top-bar { background: #14171a; color: #d1d5db; padding: 6px 14px; font-size: 0.78rem; }
         .top-bar-inner { max-width: 1100px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
         .fb-top-btn { background: #1877f2; color: #fff; text-decoration: none; padding: 3px 10px; border-radius: 5px; font-weight: 700; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 5px; }
@@ -85,6 +97,15 @@
             <div class="top-meta">
                 <span>حمص • <span id="today-date"></span></span>
                 <span class="visitor-pill"><i class="fa-solid fa-users"></i> الزوار: <span id="visitor-count">...</span></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="urgent-ticker" id="urgent-ticker">
+        <div class="urgent-ticker-inner">
+            <div class="urgent-label"><span class="urgent-dot"></span> عاجل</div>
+            <div class="urgent-marquee-wrap">
+                <div class="urgent-marquee" id="urgent-marquee-list"></div>
             </div>
         </div>
     </div>
@@ -314,19 +335,20 @@
 
         document.getElementById('today-date').textContent = new Date().toLocaleDateString('ar-SY', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-        // Long press (1.5s) on logo to open admin panel without triggering phone zoom
-        let pressTimer = null;
+        // Open admin panel with 3 rapid clicks on site logo & name
+        let logoClicks = 0;
+        let logoClickTimer = null;
         const logoEl = document.getElementById('secret-logo');
-        logoEl.addEventListener('touchstart', () => {
-            pressTimer = setTimeout(() => { openAdminPanel(); }, 1500);
-        }, { passive: true });
-        logoEl.addEventListener('touchend', () => { clearTimeout(pressTimer); });
-        logoEl.addEventListener('touchmove', () => { clearTimeout(pressTimer); });
-        logoEl.addEventListener('mousedown', () => {
-            pressTimer = setTimeout(() => { openAdminPanel(); }, 1500);
+        logoEl.addEventListener('click', () => {
+            logoClicks++;
+            clearTimeout(logoClickTimer);
+            if (logoClicks >= 3) {
+                logoClicks = 0;
+                openAdminPanel();
+            } else {
+                logoClickTimer = setTimeout(() => { logoClicks = 0; }, 800);
+            }
         });
-        logoEl.addEventListener('mouseup', () => { clearTimeout(pressTimer); });
-        logoEl.addEventListener('mouseleave', () => { clearTimeout(pressTimer); });
 
         function checkAdminTrigger() {
             const params = new URLSearchParams(window.location.search);
@@ -662,8 +684,10 @@
                     articles = [];
                 }
                 renderNews();
+                renderUrgentTicker();
                 renderAdminList();
                 updateStats();
+                checkPostParam();
             } catch (e) {}
         }
 
@@ -817,10 +841,44 @@
                     <div class="card-actions">
                         <button class="btn-read" onclick="openArticle('${esc(a.id)}')">اقرأ المزيد</button>
                         <button class="btn-save" onclick="saveBookmark('${esc(a.id)}')"><i class="fa-regular fa-bookmark"></i> حفظ</button>
-                        <button class="btn-share" onclick="shareArticle('${esc(a.title)}')"><i class="fa-solid fa-share-nodes"></i> مشاركة</button>
+                        <button class="btn-share" onclick="shareArticle('${esc(a.id)}', '${esc(a.title)}')"><i class="fa-solid fa-share-nodes"></i> مشاركة</button>
                     </div>
                 </article>
             `).join('');
+        }
+
+        function renderUrgentTicker() {
+            const ticker = document.getElementById('urgent-ticker');
+            const list = document.getElementById('urgent-marquee-list');
+            const urgentNews = articles.filter(a => a.cat === 'عاجل');
+            if (!urgentNews.length) {
+                ticker.classList.remove('active');
+                list.innerHTML = '';
+                return;
+            }
+            list.innerHTML = urgentNews.map(a =>
+                `<span class="urgent-item" onclick="openArticle('${esc(a.id)}')">• ${esc(a.title)}</span>`
+            ).join('');
+            const duration = Math.max(18, urgentNews.length * 10);
+            list.style.animationDuration = duration + 's';
+            ticker.classList.add('active');
+        }
+
+        let initialPostChecked = false;
+        function checkPostParam() {
+            if (initialPostChecked) return;
+            const params = new URLSearchParams(window.location.search);
+            const postId = params.get('post');
+            if (postId) {
+                initialPostChecked = true;
+                openArticle(postId);
+            }
+        }
+
+        function getPostUrl(id) {
+            const url = new URL(window.location.origin + window.location.pathname);
+            url.searchParams.set('post', id);
+            return url.toString();
         }
 
         function openArticle(id) {
@@ -833,8 +891,14 @@
                 <div class="card-meta" style="margin-bottom:12px;">${esc(a.date || '')}</div>
                 ${a.img ? `<img src="${esc(a.img)}" style="width:100%; border-radius:10px; margin-bottom:14px;">` : ''}
                 <div style="white-space:pre-line; font-size:0.98rem; color:#1f2937; line-height:1.8;">${esc(a.body)}</div>
+                <div style="margin-top:16px; padding-top:12px; border-top:1px solid #f3f4f6; display:flex; justify-content:flex-end;">
+                    <button class="btn-share" onclick="shareArticle('${esc(a.id)}', '${esc(a.title)}')"><i class="fa-solid fa-share-nodes"></i> مشاركة رابط الخبر</button>
+                </div>
             `;
             document.getElementById('article-modal').classList.add('active');
+            try {
+                history.replaceState(null, "", "?post=" + encodeURIComponent(id));
+            } catch (e) {}
         }
 
         function openBriefModal() {
@@ -851,19 +915,33 @@
 
         function closeModal(id) {
             document.getElementById(id).classList.remove('active');
+            if (id === 'article-modal') {
+                try {
+                    history.replaceState(null, "", window.location.pathname);
+                } catch (e) {}
+            }
         }
 
         function saveBookmark(id) {
             showToast("تم حفظ الخبر في المفضلة");
         }
 
-        function shareArticle(title) {
-            const url = window.location.origin + window.location.pathname;
+        function shareArticle(id, title) {
+            const url = getPostUrl(id);
             if (navigator.share) {
                 navigator.share({ title, url }).catch(() => {});
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(`${title}
+${url}`);
+                showToast("تم نسخ رابط الخبر المباشر للمشاركة");
             } else {
-                navigator.clipboard?.writeText(`${title} - ${url}`);
-                showToast("تم نسخ رابط الخبر للمشاركة");
+                const tmp = document.createElement('input');
+                tmp.value = url;
+                document.body.appendChild(tmp);
+                tmp.select();
+                document.execCommand('copy');
+                document.body.removeChild(tmp);
+                showToast("تم نسخ رابط الخبر المباشر للمشاركة");
             }
         }
 
