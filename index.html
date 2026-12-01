@@ -675,14 +675,24 @@
 
         async function loadArticles() {
             try {
-                const res = await fetch(`${DB_URL}/news.json`);
-                const data = await res.json();
-                if (data && typeof data === 'object') {
-                    articles = Object.keys(data).map(id => ({ id, ...data[id] }))
-                        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-                } else {
-                    articles = [];
-                }
+                const [newsRes, articlesRes] = await Promise.all([
+                    fetch(`${DB_URL}/news.json`).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch(`${DB_URL}/articles.json`).then(r => r.ok ? r.json() : null).catch(() => null)
+                ]);
+                const combined = [];
+                const seenIds = new Set();
+                const addFromNode = (data, node) => {
+                    if (!data || typeof data !== 'object') return;
+                    Object.keys(data).forEach(id => {
+                        if (data[id] && typeof data[id] === 'object' && !seenIds.has(id)) {
+                            seenIds.add(id);
+                            combined.push({ id, _node: node, ...data[id] });
+                        }
+                    });
+                };
+                addFromNode(newsRes, 'news');
+                addFromNode(articlesRes, 'articles');
+                articles = combined.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                 renderNews();
                 renderUrgentTicker();
                 renderAdminList();
@@ -720,7 +730,9 @@
             };
 
             try {
-                const url = id ? `${DB_URL}/news/${id}.json?auth=${authToken}` : `${DB_URL}/news.json?auth=${authToken}`;
+                const existingArt = id ? articles.find(x => x.id === id) : null;
+                const targetNode = existingArt?._node || 'news';
+                const url = id ? `${DB_URL}/${targetNode}/${id}.json?auth=${authToken}` : `${DB_URL}/news.json?auth=${authToken}`;
                 const method = id ? 'PUT' : 'POST';
                 const res = await fetch(url, {
                     method,
@@ -757,7 +769,9 @@
             if (!authToken) return showToast("يرجى تسجيل الدخول أولاً");
             if (!confirm("هل أنت متأكد من حذف هذا الخبر نهائياً؟")) return;
             try {
-                const res = await fetch(`${DB_URL}/news/${id}.json?auth=${authToken}`, { method: 'DELETE' });
+                const existingArt = articles.find(x => x.id === id);
+                const targetNode = existingArt?._node || 'news';
+                const res = await fetch(`${DB_URL}/${targetNode}/${id}.json?auth=${authToken}`, { method: 'DELETE' });
                 if (!res.ok) throw new Error();
                 await loadArticles();
                 showToast("تم حذف الخبر نهائياً");
