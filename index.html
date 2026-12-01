@@ -675,7 +675,7 @@
 
         async function loadArticles() {
             try {
-                const res = await fetch(`${DB_URL}/articles.json`);
+                const res = await fetch(`${DB_URL}/news.json`);
                 const data = await res.json();
                 if (data && typeof data === 'object') {
                     articles = Object.keys(data).map(id => ({ id, ...data[id] }))
@@ -720,7 +720,7 @@
             };
 
             try {
-                const url = id ? `${DB_URL}/articles/${id}.json?auth=${authToken}` : `${DB_URL}/articles.json?auth=${authToken}`;
+                const url = id ? `${DB_URL}/news/${id}.json?auth=${authToken}` : `${DB_URL}/news.json?auth=${authToken}`;
                 const method = id ? 'PUT' : 'POST';
                 const res = await fetch(url, {
                     method,
@@ -757,7 +757,7 @@
             if (!authToken) return showToast("يرجى تسجيل الدخول أولاً");
             if (!confirm("هل أنت متأكد من حذف هذا الخبر نهائياً؟")) return;
             try {
-                const res = await fetch(`${DB_URL}/articles/${id}.json?auth=${authToken}`, { method: 'DELETE' });
+                const res = await fetch(`${DB_URL}/news/${id}.json?auth=${authToken}`, { method: 'DELETE' });
                 if (!res.ok) throw new Error();
                 await loadArticles();
                 showToast("تم حذف الخبر نهائياً");
